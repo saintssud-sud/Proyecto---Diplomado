@@ -1,6 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../repositories/api/reportes_api_repository.dart';
 import '../services/api_cliente.dart';
@@ -321,35 +323,73 @@ class _ReportesScreenState extends State<ReportesScreen> {
             const Text(
               'Los cinco reportes reunidos en una página, con el logotipo, los '
               'filtros aplicados, el usuario que lo genera y la fecha de '
-              'emisión. Se abre en el navegador y se guarda en PDF.',
+              'emisión. Se abre en el navegador, y desde ahí se imprime o se '
+              'guarda en PDF.',
               style: TextStyle(fontSize: 12.5, height: 1.35),
             ),
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                icon: const Icon(Icons.link, size: 18),
-                label: const Text('Copiar enlace del informe'),
-                onPressed: () async {
-                  final String enlace = _repositorio.urlDelInforme(
-                    moduloId: widget.moduloId,
-                  );
-                  await Clipboard.setData(ClipboardData(text: enlace));
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Enlace copiado. Se abre en el navegador con el token '
-                        'de la sesión.',
-                      ),
-                    ),
-                  );
-                },
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                TextButton.icon(
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  label: const Text('Abrir informe (PDF)'),
+                  onPressed: _abrirInforme,
+                ),
+                const SizedBox(width: 4),
+                TextButton.icon(
+                  icon: const Icon(Icons.link, size: 18),
+                  label: const Text('Copiar enlace'),
+                  onPressed: _copiarEnlaceDelInforme,
+                ),
+              ],
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Abre el informe imprimible en el navegador, con el token de la sesión.
+  ///
+  /// El informe es la única vista del contrato que admite el token en la
+  /// dirección, precisamente porque se abre navegando y una navegación no puede
+  /// enviar cabeceras. Desde el navegador el usuario lo imprime o lo guarda en
+  /// PDF, que es la exportación que el sistema ofrece hoy.
+  Future<void> _abrirInforme() async {
+    final String? token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null || token.isEmpty) {
+      _avisar('No hay una sesión iniciada para emitir el informe.');
+      return;
+    }
+    final String enlace = _repositorio.urlDelInforme(
+      moduloId: widget.moduloId,
+      token: token,
+    );
+    final bool abierto = await launchUrl(
+      Uri.parse(enlace),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!abierto) {
+      _avisar('No se pudo abrir el informe. Copiá el enlace y abrilo a mano.');
+    }
+  }
+
+  Future<void> _copiarEnlaceDelInforme() async {
+    final String? token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    final String enlace = _repositorio.urlDelInforme(
+      moduloId: widget.moduloId,
+      token: token,
+    );
+    await Clipboard.setData(ClipboardData(text: enlace));
+    if (!mounted) return;
+    _avisar('Enlace del informe copiado.');
+  }
+
+  void _avisar(String mensaje) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(mensaje)),
     );
   }
 
@@ -363,7 +403,9 @@ class _ReportesScreenState extends State<ReportesScreen> {
     required List<List<String>> filas,
     required String mensajeVacio,
   }) {
-    const int maximo = 6;
+    // Tope alto: el servicio limita el reporte a las seis variables del
+    // catálogo, así que en la práctica se ven todas las filas.
+    const int maximo = 12;
     final List<List<String>> visibles =
         filas.length > maximo ? filas.sublist(0, maximo) : filas;
 
