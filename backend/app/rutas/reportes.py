@@ -29,15 +29,17 @@ gratuita de Cloud Firestore.
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Sequence
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import HTMLResponse
 
-from ..config import Configuracion, obtener_configuracion
 from ..dependencias import obtener_repositorio
-from ..errores import CODIGO_NO_AUTENTICADO, CODIGO_SIN_PERMISO, ErrorApi
 from ..esquemas import CATALOGO_VARIABLES
 from ..repositorios.base import RepositorioDatos
-from ..seguridad import UsuarioAutenticado, requiere_consulta, resolver_identidad
+from ..seguridad import (
+    UsuarioAutenticado,
+    requiere_consulta,
+    requiere_consulta_con_token,
+)
 from ..servicios import evaluacion
 from ..servicios import lecturas as servicio_lecturas
 
@@ -563,43 +565,6 @@ def disponibilidad(
 # ---------------------------------------------------------------------------
 
 
-def requiere_consulta_para_informe(
-    token: str | None = Query(
-        default=None,
-        min_length=8,
-        max_length=4096,
-        description="Token de identidad, para abrir el informe desde el navegador o una vista web.",
-    ),
-    autorizacion: str | None = Header(default=None, alias="Authorization"),
-    repositorio: RepositorioDatos = Depends(obtener_repositorio),
-    configuracion: Configuracion = Depends(obtener_configuracion),
-) -> UsuarioAutenticado:
-    """Autoriza el informe aceptando el token en la cabecera o en la dirección.
-
-    El informe se abre directamente en el navegador —o en la vista web del
-    cliente— y esa navegación no puede añadir cabeceras. Por eso esta vista, y
-    solo esta, admite el token en la dirección. La verificación es la misma:
-    token de Firebase, perfil registrado, cuenta activa y rol de consulta.
-    """
-    if autorizacion and autorizacion.lower().startswith("bearer "):
-        token = autorizacion.split(" ", 1)[1].strip()
-    if not token:
-        raise ErrorApi(
-            401,
-            CODIGO_NO_AUTENTICADO,
-            "Falta el token de identidad para generar el informe.",
-        )
-    usuario = resolver_identidad(token, repositorio, configuracion)
-    if usuario.rol not in configuracion.roles_consulta:
-        raise ErrorApi(
-            403,
-            CODIGO_SIN_PERMISO,
-            "La operación requiere un rol habilitado para consultar el cultivo.",
-            {"rol_requerido": sorted(configuracion.roles_consulta), "rol_actual": usuario.rol},
-        )
-    return usuario
-
-
 def _tabla(encabezados: Sequence[str], filas: Iterable[Sequence[Any]]) -> str:
     """Arma una tabla HTML con encabezado fijo."""
     cabecera = "".join(f"<th>{c}</th>" for c in encabezados)
@@ -628,7 +593,7 @@ def informe_html(
     desde: datetime | None = Query(default=None),
     hasta: datetime | None = Query(default=None),
     limite: int = Query(default=LIMITE_LECTURAS, ge=1, le=20000),
-    usuario: UsuarioAutenticado = Depends(requiere_consulta_para_informe),
+    usuario: UsuarioAutenticado = Depends(requiere_consulta_con_token),
     repositorio: RepositorioDatos = Depends(obtener_repositorio),
 ) -> HTMLResponse:
     """Devuelve los cinco reportes en un documento listo para imprimir o guardar en PDF.

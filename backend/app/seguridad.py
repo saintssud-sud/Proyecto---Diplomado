@@ -14,7 +14,7 @@ interfaz oculte una acción es una comodidad de uso, no un control de acceso.
 from dataclasses import dataclass
 from hmac import compare_digest
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Query
 
 from .config import Configuracion, obtener_configuracion
 from .dependencias import obtener_repositorio
@@ -150,6 +150,47 @@ def requiere_consulta(
     mientras que las que registran o modifican datos siguen exigiendo el nivel de
     operación, y las de configuración, el de administración.
     """
+    if usuario.rol not in configuracion.roles_consulta:
+        raise ErrorApi(
+            403,
+            CODIGO_SIN_PERMISO,
+            "La operación requiere un rol habilitado para consultar el cultivo.",
+            {
+                "rol_requerido": sorted(configuracion.roles_consulta),
+                "rol_actual": usuario.rol,
+            },
+        )
+    return usuario
+
+
+def requiere_consulta_con_token(
+    token: str | None = Query(
+        default=None,
+        min_length=8,
+        max_length=4096,
+        description="Token de identidad, para abrir la vista desde el navegador.",
+    ),
+    autorizacion: str | None = Header(default=None, alias="Authorization"),
+    repositorio: RepositorioDatos = Depends(obtener_repositorio),
+    configuracion: Configuracion = Depends(obtener_configuracion),
+) -> UsuarioAutenticado:
+    """Exige consulta, aceptando el token en la cabecera o en la dirección.
+
+    Se aplica a las vistas que se abren **navegando**: el informe imprimible y la
+    descarga del historial en CSV. Una navegación del navegador no puede enviar
+    cabeceras, así que esas dos —y solo esas— admiten el token en la dirección.
+    La verificación es la misma que en el resto del contrato: token de Firebase,
+    perfil registrado, cuenta activa y rol de consulta resuelto en el servidor.
+    """
+    if autorizacion and autorizacion.lower().startswith("bearer "):
+        token = autorizacion.split(" ", 1)[1].strip()
+    if not token:
+        raise ErrorApi(
+            401,
+            CODIGO_NO_AUTENTICADO,
+            "Falta el token de identidad para abrir esta vista.",
+        )
+    usuario = resolver_identidad(token, repositorio, configuracion)
     if usuario.rol not in configuracion.roles_consulta:
         raise ErrorApi(
             403,

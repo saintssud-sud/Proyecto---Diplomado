@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from ..dependencias import obtener_repositorio
 from ..repositorios.base import RepositorioDatos
-from ..seguridad import UsuarioAutenticado, requiere_consulta
+from ..seguridad import UsuarioAutenticado, requiere_consulta_con_token
 from ..servicios import evaluacion, lecturas
 
 enrutador = APIRouter(prefix="/exportaciones", tags=["Exportaciones"])
@@ -29,13 +29,17 @@ def exportar_lecturas(
     desde: datetime | None = Query(default=None),
     hasta: datetime | None = Query(default=None),
     limite: int = Query(default=1000, ge=1, le=5000),
-    _: UsuarioAutenticado = Depends(requiere_consulta),
+    _: UsuarioAutenticado = Depends(requiere_consulta_con_token),
     repositorio: RepositorioDatos = Depends(obtener_repositorio),
 ) -> Response:
     """Devuelve el historial consultado como archivo descargable.
 
     Las lecturas anuladas no se exportan: siguen en el historial con su motivo,
     pero el archivo contiene las mediciones vigentes del periodo consultado.
+
+    Acepta el token en la dirección porque la descarga se abre navegando desde
+    la aplicación: una navegación del navegador no puede enviar cabeceras. Es el
+    mismo criterio que el informe imprimible, y la verificación es idéntica.
     """
     lecturas_consultadas = lecturas.vigentes(
         repositorio.listar_lecturas(

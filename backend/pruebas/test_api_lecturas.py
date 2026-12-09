@@ -1,6 +1,6 @@
 """Pruebas del contrato de lecturas: recepción, evaluación, alertas y consulta."""
 
-from .conftest import CLAVE_DISPOSITIVO, UID_OPERADOR, cabecera_dispositivo
+from .conftest import CLAVE_DISPOSITIVO, UID_OPERADOR, cabecera, cabecera_dispositivo
 
 
 def _lectura(entorno, valor: float, variable: str = "ph") -> dict:
@@ -203,17 +203,43 @@ def test_resumen_de_la_serie_consultada(cliente_publico, cliente_operador, entor
 # ---------------------------------------------------------------------------
 
 
-def test_exportacion_csv_contiene_las_lecturas_consultadas(cliente_publico, cliente_operador, entorno):
+def test_exportacion_csv_contiene_las_lecturas_consultadas(cliente_publico, cliente_con_token, entorno):
+    """La descarga se abre navegando, así que el token viaja también en la dirección.
+
+    Por eso la prueba usa el camino real de verificación (`cliente_con_token`)
+    en lugar del doble de identidad: es la misma autorización que el informe
+    imprimible, aplicada a la exportación.
+    """
     cliente_publico.post(
         "/api/v1/lecturas", json=_lectura(entorno, 6.0), headers=cabecera_dispositivo()
     )
-    respuesta = cliente_operador.get("/api/v1/exportaciones/lecturas.csv")
+    respuesta = cliente_con_token.get(
+        "/api/v1/exportaciones/lecturas.csv", headers=cabecera("operador")
+    )
     assert respuesta.status_code == 200
     assert "text/csv" in respuesta.headers["content-type"]
     assert "attachment" in respuesta.headers["content-disposition"]
     contenido = respuesta.text
     assert "id,modulo_id,variable,valor,unidad,origen,timestamp" in contenido
     assert entorno.modulo_id in contenido
+
+
+def test_exportacion_csv_acepta_el_token_en_la_direccion(cliente_publico, cliente_con_token, entorno):
+    """Abrir la descarga desde la aplicación no permite enviar cabeceras."""
+    cliente_publico.post(
+        "/api/v1/lecturas", json=_lectura(entorno, 6.0), headers=cabecera_dispositivo()
+    )
+    respuesta = cliente_con_token.get(
+        "/api/v1/exportaciones/lecturas.csv", params={"token": "token-operador"}
+    )
+    assert respuesta.status_code == 200
+    assert "text/csv" in respuesta.headers["content-type"]
+
+
+def test_exportacion_csv_sin_token_no_autoriza(cliente_publico):
+    """Sin identidad no hay descarga, aunque el token falte en la dirección."""
+    respuesta = cliente_publico.get("/api/v1/exportaciones/lecturas.csv")
+    assert respuesta.status_code == 401
 
 
 # ---------------------------------------------------------------------------
