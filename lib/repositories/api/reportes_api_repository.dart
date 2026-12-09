@@ -91,6 +91,33 @@ class ReportesApiRepository {
     return '$base?${partes.join('&')}';
   }
 
+  /// Dirección de la exportación en CSV del periodo consultado.
+  ///
+  /// Igual que el informe, se abre navegando desde la aplicación, así que la
+  /// ruta acepta el token en la dirección. El archivo lo genera el servidor: el
+  /// cliente no decide qué lecturas contiene.
+  String urlDelCsv({
+    String? moduloId,
+    String? variable,
+    DateTime? desde,
+    DateTime? hasta,
+    String? token,
+  }) {
+    final String base =
+        ApiConfig.baseUrl + ApiConfig.ruta('exportaciones/lecturas.csv');
+    final List<String> partes = <String>[
+      if (token != null && token.isNotEmpty) 'token=$token',
+      if (moduloId != null && moduloId.isNotEmpty) 'modulo_id=$moduloId',
+      if (variable != null && variable.isNotEmpty) 'variable=$variable',
+      if (desde != null) 'desde=${desde.toIso8601String()}',
+      if (hasta != null) 'hasta=${hasta.toIso8601String()}',
+    ];
+    if (partes.isEmpty) {
+      return base;
+    }
+    return '$base?${partes.join('&')}';
+  }
+
   Future<Map<String, dynamic>> _consultar(
     String nombre, {
     String? moduloId,

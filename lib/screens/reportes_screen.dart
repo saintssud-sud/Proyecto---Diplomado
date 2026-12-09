@@ -328,15 +328,20 @@ class _ReportesScreenState extends State<ReportesScreen> {
               style: TextStyle(fontSize: 12.5, height: 1.35),
             ),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 4,
               children: <Widget>[
                 TextButton.icon(
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                   label: const Text('Abrir informe (PDF)'),
                   onPressed: _abrirInforme,
                 ),
-                const SizedBox(width: 4),
+                TextButton.icon(
+                  icon: const Icon(Icons.table_view_outlined, size: 18),
+                  label: const Text('Descargar CSV'),
+                  onPressed: _descargarCsv,
+                ),
                 TextButton.icon(
                   icon: const Icon(Icons.link, size: 18),
                   label: const Text('Copiar enlace'),
@@ -348,6 +353,30 @@ class _ReportesScreenState extends State<ReportesScreen> {
         ),
       ),
     );
+  }
+
+  /// Descarga el historial del periodo en CSV.
+  ///
+  /// El archivo lo genera el servidor con las lecturas que el usuario tiene
+  /// autorización de ver. Se abre navegando, así que viaja el token en la
+  /// dirección y el navegador se encarga de la descarga.
+  Future<void> _descargarCsv() async {
+    final String? token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null || token.isEmpty) {
+      _avisar('No hay una sesión iniciada para exportar.');
+      return;
+    }
+    final String enlace = _repositorio.urlDelCsv(
+      moduloId: widget.moduloId,
+      token: token,
+    );
+    final bool abierto = await launchUrl(
+      Uri.parse(enlace),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!abierto) {
+      _avisar('No se pudo iniciar la descarga del CSV.');
+    }
   }
 
   /// Abre el informe imprimible en el navegador, con el token de la sesión.
