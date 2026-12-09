@@ -9,6 +9,7 @@ from . import (
     modulos,
     perfiles,
     rangos,
+    reportes,
     salud,
     usuarios,
 )
@@ -22,6 +23,7 @@ enrutador_api.include_router(perfiles.enrutador)
 enrutador_api.include_router(rangos.enrutador)
 enrutador_api.include_router(alertas.enrutador)
 enrutador_api.include_router(exportaciones.enrutador)
+enrutador_api.include_router(reportes.enrutador)
 enrutador_api.include_router(usuarios.enrutador)
 
 __all__ = ["enrutador_api"]

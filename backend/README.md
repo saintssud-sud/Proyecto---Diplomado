@@ -42,8 +42,8 @@ backend/
 │   │   ├── firestore.py      # Implementación sobre Cloud Firestore
 │   │   ├── cache.py          # Memoria intermedia de las consultas de lecturas
 │   │   └── memoria.py        # Implementación en memoria (desarrollo y pruebas)
-│   └── rutas/                # salud · lecturas · módulos · perfiles · rangos · alertas · exportaciones · usuarios
-├── pruebas/                  # 149 pruebas automatizadas
+│   └── rutas/                # salud · lecturas · módulos · perfiles · rangos · alertas · exportaciones · reportes · usuarios
+├── pruebas/                  # 181 pruebas automatizadas
 ├── requirements.txt          # Dependencias del servicio
 └── requirements-dev.txt      # Dependencias de las pruebas
 ```
@@ -206,6 +206,50 @@ de la monografía:
 - Interfaz navegable: <http://localhost:8000/docs>
 - Especificación OpenAPI: <http://localhost:8000/api/v1/openapi.json>
 
+### 5.1 Reportes para la decisión
+
+El servicio resuelve cinco reportes agregados y un informe imprimible. Todos
+exigen el nivel de autorización de consulta —los ven el administrador, el
+operador y el invitado— y comparten los filtros `modulo_id`, `desde` y `hasta`:
+
+| Reporte | Ruta | Qué responde |
+|---|---|---|
+| Variables fuera de rango | `GET /api/v1/reportes/variables-fuera-de-rango` | Por módulo y variable: lecturas, cuántas quedaron por debajo y por encima del rango del perfil, y el porcentaje de cumplimiento |
+| Frecuencia y duración de las desviaciones | `GET /api/v1/reportes/desviaciones` | Cuántos episodios de desviación hubo, cuándo ocurrieron y cuánto duraron el primero, el último, el promedio y el máximo |
+| Alertas y tiempo de respuesta | `GET /api/v1/reportes/alertas` | Alertas activas y atendidas por variable, y el tiempo medio y máximo que tardó la atención |
+| Comparación entre módulos | `GET /api/v1/reportes/comparacion-modulos` | Un renglón por módulo con su cumplimiento global y el promedio de cada variable, para comparar tendencias |
+| Disponibilidad de los sensores | `GET /api/v1/reportes/disponibilidad` | Lecturas registradas frente a las esperadas según el intervalo nominal de medición: cuántas faltan y qué porcentaje del periodo quedó cubierto |
+| Informe imprimible | `GET /api/v1/reportes/informe.html` | Los cinco reportes reunidos en una página con el logotipo, el título, los filtros aplicados, el usuario que lo genera y la fecha y hora de emisión |
+
+Las lecturas de una variable **sin rango definido** no se cuentan como
+cumplidas: se informan aparte, porque sin referencia no hay nada que cumplir.
+Un episodio de desviación se cierra cuando pasan más de dos intervalos
+nominales de medición sin lecturas fuera de rango.
+
+Dos criterios de eficiencia, porque cada lectura es un documento facturado en la
+capa gratuita de Cloud Firestore:
+
+- los cinco reportes de un mismo informe se calculan sobre **una sola fotografía
+  del periodo** (se consulta cada módulo y sus lecturas una vez, no cinco), y una
+  prueba automatizada fija esa propiedad;
+- cada consulta se acota a **1 000 lecturas por módulo** por omisión, ampliable
+  hasta 20 000 con el parámetro `limite`. La memoria intermedia de consultas
+  vence a los diez segundos, de modo que el tope es lo que evita que un informe
+  sobre un histórico largo agote la cuota diaria.
+
+El informe se abre directamente en el navegador —o en la vista web del
+cliente—, así que esa vista admite el token de identidad también en la
+dirección, única y exclusivamente para ella:
+
+```
+http://localhost:8000/api/v1/reportes/informe.html?token=<token-de-identidad>
+```
+
+La exportación a PDF se obtiene con la impresión del navegador: la página
+declara su propio estilo de impresión, que oculta los controles de pantalla y
+respeta los saltos de página. Los cinco reportes de datos, en cambio, exigen el
+token en la cabecera `Authorization`, como el resto del contrato.
+
 ## 6. Pruebas
 
 ```bash
@@ -215,13 +259,15 @@ python -m pytest
 
 Las pruebas no requieren credenciales ni conexión: sustituyen el repositorio de
 Cloud Firestore por el de memoria y el verificador de identidad por uno simulado.
-La última ejecución registró 149 casos aprobados y ninguno fallido
-(`pytest -q`, 8,76 s, el 5 de octubre de 2026), treinta más que antes de la memoria
-intermedia de lecturas.
+La última ejecución registró 181 casos aprobados y ninguno fallido
+(`pytest -q`, 7 de diciembre de 2026): treinta y dos más que antes de la memoria
+intermedia de lecturas, de los cuales veintinueve corresponden a los reportes para
+la decisión.
 
 | Archivo | Qué verifica |
 |---|---|
 | `pruebas/test_evaluacion.py` | Evaluación de rangos, generación de alertas, resumen de series y exportación en CSV |
+| `pruebas/test_api_reportes.py` | Los cinco reportes y el informe: conteos y porcentajes de cumplimiento, agrupación de episodios de desviación, tiempo de respuesta de las alertas, disponibilidad frente al intervalo nominal, contenido del informe (logotipo, título, usuario, fecha) y autorización —también la del invitado y la del token en la dirección, admitido solo en el informe— |
 | `pruebas/test_validacion.py` | Validación de los datos de entrada, en el esquema y a través de la API (código 422 y campo rechazado) |
 | `pruebas/test_api_lecturas.py` | Contrato de lecturas: recepción desde el dispositivo, registro manual, filtros, resumen y exportación |
 | `pruebas/test_api_autorizacion.py` | Autenticación, autorización por rol, cuenta desactivada y acceso público al diagnóstico |

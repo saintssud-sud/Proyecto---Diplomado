@@ -56,20 +56,19 @@ def _verificar_token_identidad(token: str) -> dict:
         ) from excepcion
 
 
-def usuario_actual(
-    autorizacion: str | None = Header(default=None, alias="Authorization"),
-    repositorio: RepositorioDatos = Depends(obtener_repositorio),
-    configuracion: Configuracion = Depends(obtener_configuracion),
+def resolver_identidad(
+    token: str,
+    repositorio: RepositorioDatos,
+    configuracion: Configuracion,
 ) -> UsuarioAutenticado:
-    """Resuelve la identidad del usuario a partir del token de la cabecera."""
-    if not autorizacion or not autorizacion.lower().startswith("bearer "):
-        raise ErrorApi(
-            401,
-            CODIGO_NO_AUTENTICADO,
-            "Falta el token de identidad en la cabecera Authorization.",
-        )
+    """Resuelve la identidad a partir de un token de identidad ya extraído.
 
-    token = autorizacion.split(" ", 1)[1].strip()
+    Se separa de `usuario_actual` porque hay una vista que no puede enviar
+    cabeceras —el informe imprimible, que se abre directamente en el navegador o
+    en la vista web del cliente— y recibe el token por otro conducto. La
+    verificación es la misma en ambos casos: token de Firebase, perfil
+    registrado, cuenta activa y rol resuelto en el servidor.
+    """
     try:
         datos = _verificar_token_identidad(token)
     except ErrorApi:
@@ -103,6 +102,23 @@ def usuario_actual(
 
     rol = str(perfil.get("rol") or configuracion.rol_operador)
     return UsuarioAutenticado(uid=uid, correo=correo or str(perfil.get("email") or ""), rol=rol)
+
+
+def usuario_actual(
+    autorizacion: str | None = Header(default=None, alias="Authorization"),
+    repositorio: RepositorioDatos = Depends(obtener_repositorio),
+    configuracion: Configuracion = Depends(obtener_configuracion),
+) -> UsuarioAutenticado:
+    """Resuelve la identidad del usuario a partir del token de la cabecera."""
+    if not autorizacion or not autorizacion.lower().startswith("bearer "):
+        raise ErrorApi(
+            401,
+            CODIGO_NO_AUTENTICADO,
+            "Falta el token de identidad en la cabecera Authorization.",
+        )
+
+    token = autorizacion.split(" ", 1)[1].strip()
+    return resolver_identidad(token, repositorio, configuracion)
 
 
 def requiere_administracion(
