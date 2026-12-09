@@ -18,6 +18,7 @@ import 'ajustes/cultivos_screen.dart';
 import 'alertas/pantalla_alertas.dart';
 import 'cultivos/cultivos_screen.dart';
 import 'historial/historial_screen.dart';
+import 'reportes_screen.dart';
 import 'variables/variables_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -67,6 +68,17 @@ class _HomeScreenState extends State<HomeScreen> {
   void _abrirAlertas(BuildContext context) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const PantallaAlertas()),
+    );
+  }
+
+  /// Abre los reportes para la decisión.
+  ///
+  /// Vive en la barra superior, junto a las alertas, porque es una vista de
+  /// consulta y no una sección de trabajo diario: el menú inferior queda para
+  /// las tareas que se hacen todos los días.
+  void _abrirReportes(BuildContext context) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const ReportesScreen()),
     );
   }
 
@@ -130,6 +142,14 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: 'Actualizar',
             onPressed: () => context.read<PanelController>().cargar(),
           ),
+          // Los reportes para la decisión se abren desde acá: son una vista de
+          // consulta, no una tarea diaria, así que no ocupan lugar en el menú
+          // inferior, igual que las alertas.
+          IconButton(
+            icon: const Icon(Icons.assessment_outlined),
+            tooltip: 'Reportes',
+            onPressed: () => _abrirReportes(context),
+          ),
           // Las alertas se consultan desde aquí y no desde el menú inferior: así
           // el menú puede dedicar un lugar al catálogo de cultivos. El contador
           // del icono informa cuántas alertas activas hay.
@@ -138,6 +158,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => _abrirAlertas(context),
             icon: _iconoDeAlertas(context),
           ),
+          // Margen derecho: sin él el último ícono queda pegado al borde de la
+          // pantalla y en pantallas anchas parece cortado. En la web el borde
+          // del navegador queda muy cerca, así que el margen es generoso.
+          const SizedBox(width: 48),
         ],
       ),
       drawer: Drawer(
