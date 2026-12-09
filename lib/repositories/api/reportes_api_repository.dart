@@ -20,6 +20,24 @@ class ReportesApiRepository {
 
   static const String _recurso = 'reportes';
 
+  /// Los cinco reportes en una sola consulta y sobre una sola lectura.
+  ///
+  /// Es la ruta que usa la pantalla: pedir los cinco reportes por separado
+  /// significa cinco fotografías del periodo y, por lo tanto, cinco veces las
+  /// mismas lecturas. En la capa gratuita de Firestore eso agota la cuota diaria.
+  Future<Map<String, dynamic>> conjunto({
+    String? moduloId,
+    DateTime? desde,
+    DateTime? hasta,
+  }) {
+    return _consultar(
+      'conjunto',
+      moduloId: moduloId,
+      desde: desde,
+      hasta: hasta,
+    );
+  }
+
   /// Variables fuera de rango por cultivo, módulo y periodo.
   Future<Map<String, dynamic>> variablesFueraDeRango({
     String? moduloId,

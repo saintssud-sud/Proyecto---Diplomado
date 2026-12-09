@@ -50,7 +50,9 @@ SEGUNDOS_ENTRE_LECTURAS = 300
 
 # Lecturas que se leen como máximo por módulo y por reporte. Acota el consumo de
 # la capa gratuita de Cloud Firestore: cada lectura es un documento facturado.
-LIMITE_LECTURAS = 1000
+# Se baja de 1000 a 400 al comprobar que cinco reportes sobre cinco módulos
+# agotaban la cuota diaria en dos consultas.
+LIMITE_LECTURAS = 400
 
 MOTIVO_SIN_RANGO = "sin_rango"
 
@@ -496,6 +498,39 @@ def desviaciones(
         "reporte": "desviaciones",
         "filtros": {"modulo_id": modulo_id, "desde": desde, "hasta": hasta, "limite": limite},
         **calculado,
+    }
+
+
+@enrutador.get(
+    "/conjunto",
+    summary="Los cinco reportes en una sola consulta, sobre una sola fotografía",
+)
+def conjunto_de_reportes(
+    modulo_id: str | None = Query(default=None, max_length=64),
+    desde: datetime | None = Query(default=None),
+    hasta: datetime | None = Query(default=None),
+    limite: int = Query(default=LIMITE_LECTURAS, ge=1, le=20000),
+    _: UsuarioAutenticado = Depends(requiere_consulta),
+    repositorio: RepositorioDatos = Depends(obtener_repositorio),
+) -> dict[str, Any]:
+    """Devuelve los cinco reportes juntos, leyendo la base una sola vez.
+
+    Existe por el consumo de la capa gratuita: pedir los cinco reportes por
+    separado hace cinco fotografías del periodo —y cinco veces las mismas
+    lecturas—, mientras que esta ruta las hace una sola vez. La aplicación usa
+    esta ruta; las cinco anteriores quedan para consultas puntuales.
+    """
+    foto = _instantanea(repositorio, modulo_id, desde, hasta, limite)
+    return {
+        "reporte": "conjunto",
+        "filtros": {"modulo_id": modulo_id, "desde": desde, "hasta": hasta, "limite": limite},
+        "fuera_de_rango": _calcular_fuera_de_rango(foto),
+        "desviaciones": _calcular_desviaciones(foto),
+        "alertas": _calcular_alertas(
+            repositorio.listar_alertas(modulo_id=modulo_id, limite=1000)
+        ),
+        "comparacion": _calcular_comparacion(foto),
+        "disponibilidad": _calcular_disponibilidad(foto, desde, hasta),
     }
 
 

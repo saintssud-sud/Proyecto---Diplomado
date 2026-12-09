@@ -119,6 +119,16 @@ Map<String, dynamic> _disponibilidad() => <String, dynamic>{
 /// Responde según la ruta pedida, con los cinco reportes del contrato.
 Future<http.Response> _servicioCompleto(http.Request peticion) async {
   final String ruta = peticion.url.path;
+  if (ruta.endsWith('/reportes/conjunto')) {
+    return _json(<String, dynamic>{
+      'reporte': 'conjunto',
+      'fuera_de_rango': _fueraDeRango(),
+      'desviaciones': _desviaciones(),
+      'alertas': _alertas(),
+      'comparacion': _comparacion(),
+      'disponibilidad': _disponibilidad(),
+    });
+  }
   if (ruta.contains('variables-fuera-de-rango')) return _json(_fueraDeRango());
   if (ruta.contains('desviaciones')) return _json(_desviaciones());
   if (ruta.contains('alertas')) return _json(_alertas());

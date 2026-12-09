@@ -68,23 +68,18 @@ class _ReportesScreenState extends State<ReportesScreen> {
     });
 
     try {
-      final List<Map<String, dynamic>> respuestas = await Future.wait(
-        <Future<Map<String, dynamic>>>[
-          _repositorio.variablesFueraDeRango(moduloId: widget.moduloId),
-          _repositorio.desviaciones(moduloId: widget.moduloId),
-          _repositorio.alertas(moduloId: widget.moduloId),
-          _repositorio.comparacionModulos(),
-          _repositorio.disponibilidad(moduloId: widget.moduloId),
-        ],
-      );
+      // Una sola consulta: el servicio arma los cinco reportes sobre una única
+      // fotografía del periodo, de modo que la base se lee una vez.
+      final Map<String, dynamic> respuestas =
+          await _repositorio.conjunto(moduloId: widget.moduloId);
 
       if (!mounted) return;
       final ReportesDelSistema datos = ReportesDelSistema(
-        fueraDeRango: respuestas[0],
-        desviaciones: respuestas[1],
-        alertas: respuestas[2],
-        comparacion: respuestas[3],
-        disponibilidad: respuestas[4],
+        fueraDeRango: _mapa(respuestas['fuera_de_rango']),
+        desviaciones: _mapa(respuestas['desviaciones']),
+        alertas: _mapa(respuestas['alertas']),
+        comparacion: _mapa(respuestas['comparacion']),
+        disponibilidad: _mapa(respuestas['disponibilidad']),
       );
       setState(() {
         _datos = datos;
