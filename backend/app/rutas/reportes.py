@@ -136,16 +136,26 @@ def _instantanea(
 
     Es la única fuente de los cinco reportes, de modo que un mismo informe lee la
     base una vez por módulo en lugar de cinco.
+
+    Las lecturas se limitan a las **variables del catálogo**. En la base pueden
+    quedar registros de versiones anteriores del sistema con códigos que ya no se
+    gestionan, y un reporte de gestión no debe mezclarlos con las seis variables
+    que el sistema sí define: aparecerían con su código crudo y sin rango.
     """
     foto: list[dict[str, Any]] = []
     for modulo in _modulos(repositorio, modulo_id):
+        lecturas = [
+            lectura
+            for lectura in _lecturas_del_periodo(
+                repositorio, str(modulo["id"]), desde, hasta, limite
+            )
+            if str(lectura.get("variable", "")).strip().lower() in CATALOGO_VARIABLES
+        ]
         foto.append(
             {
                 "modulo": modulo,
                 "rangos": _rangos_del_modulo(repositorio, modulo),
-                "lecturas": _lecturas_del_periodo(
-                    repositorio, str(modulo["id"]), desde, hasta, limite
-                ),
+                "lecturas": lecturas,
             }
         )
     return foto
